@@ -14,7 +14,7 @@ import java.util.Random;
  * 1. 方向键控制小蛇上下左右移动；
  * 2. 吃到红色食物后身体变长、分数增加；
  * 3. 撞到墙壁或撞到自己身体，游戏结束；
- * 4. 空格键可以在游戏结束后重新开始；
+ * 4. 游戏中按空格暂停/继续，游戏结束后按空格重新开始；
  * 5. 界面上实时显示当前分数。
  *
  * 代码结构：
@@ -31,6 +31,7 @@ public class SnakeGame extends JFrame {
 
         GamePanel panel = new GamePanel();
         add(panel);
+        panel.requestFocusInWindow(); // 确保打开窗口后按键立即生效
 
         // 窗口大小根据面板推荐尺寸自动调整
         pack();
@@ -76,10 +77,14 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     private int direction;
     // 下一次要使用的方向（防止同一帧内按键导致反向自杀）
     private int nextDirection;
+    // 本帧是否已经改过方向（一帧只接受一次转向）
+    private boolean directionChanged;
     // 当前分数
     private int score;
     // 是否游戏结束
     private boolean gameOver;
+    // 是否暂停
+    private boolean paused;
     // 定时器：每隔一段时间让蛇移动一步
     private Timer timer;
     // 随机数：用来生成食物位置
@@ -105,8 +110,10 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         snake = new LinkedList<>();
         direction = RIGHT;
         nextDirection = RIGHT;
+        directionChanged = false;
         score = 0;
         gameOver = false;
+        paused = false;
 
         // 初始蛇身长度为 3，蛇头在中间位置
         int startX = 5;
@@ -143,7 +150,7 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
      */
     @Override
     public void actionPerformed(ActionEvent e) {
-        if (!gameOver) {
+        if (!gameOver && !paused) {
             moveSnake();
             checkCollision();
             repaint();
@@ -155,6 +162,7 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
      */
     private void moveSnake() {
         direction = nextDirection;
+        directionChanged = false; // 新的一帧允许重新转向
         Point head = snake.getFirst();
         Point newHead = new Point(head);
 
@@ -246,6 +254,14 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         g.setFont(new Font("微软雅黑", Font.BOLD, 16));
         g.drawString("分数：" + score, 10, 22);
 
+        // 暂停提示
+        if (paused && !gameOver) {
+            g.setFont(new Font("微软雅黑", Font.BOLD, 28));
+            String pauseTip = "已暂停（按空格继续）";
+            int pauseWidth = g.getFontMetrics().stringWidth(pauseTip);
+            g.drawString(pauseTip, (PANEL_WIDTH - pauseWidth) / 2, PANEL_HEIGHT / 2);
+        }
+
         // 游戏结束提示
         if (gameOver) {
             g.setColor(Color.WHITE);
@@ -262,7 +278,7 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     }
 
     /**
-     * 键盘按下监听：控制方向和重新开始。
+     * 键盘按下监听：控制方向、暂停和重新开始。
      */
     @Override
     public void keyPressed(KeyEvent e) {
@@ -278,26 +294,42 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
             return;
         }
 
+        // 游戏中按空格暂停 / 继续
+        if (key == KeyEvent.VK_SPACE) {
+            paused = !paused;
+            repaint();
+            return;
+        }
+
+        // 一帧内只接受一次转向，避免连按两个方向导致 180 度掉头
+        if (directionChanged) {
+            return;
+        }
+
         // 方向控制：禁止直接 180 度掉头
         switch (key) {
             case KeyEvent.VK_UP:
                 if (direction != DOWN) {
                     nextDirection = UP;
+                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_DOWN:
                 if (direction != UP) {
                     nextDirection = DOWN;
+                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_LEFT:
                 if (direction != RIGHT) {
                     nextDirection = LEFT;
+                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_RIGHT:
                 if (direction != LEFT) {
                     nextDirection = RIGHT;
+                    directionChanged = true;
                 }
                 break;
         }

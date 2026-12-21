@@ -1,5 +1,8 @@
 # Compiled class file
 *.class
+classes/
+out/
+out8/
 
 # Log file
 *.log
