@@ -8,19 +8,15 @@ import java.util.LinkedList;
 import java.util.Random;
 
 /**
- * Java 贪吃蛇期末大作业（Swing 基础版）
+ * Java 贪吃蛇期末大作业（基础版 + 难度选择）
  *
  * 功能说明：
- * 1. 方向键控制小蛇上下左右移动；
- * 2. 吃到红色食物后身体变长、分数增加；
- * 3. 撞到墙壁或撞到自己身体，游戏结束；
- * 4. 游戏中按空格暂停/继续，游戏结束后按空格重新开始；
- * 5. 界面上实时显示当前分数。
- *
- * 代码结构：
- * SnakeGame        主窗口和游戏整体控制
- * GamePanel        负责绘制游戏画面、处理按键和定时移动
- * Point / 坐标     用链表保存蛇身每一节的位置
+ * 1. 启动后先显示开始菜单，按 1 / 2 / 3 选择难度；
+ * 2. 三个难度只改变蛇的移动速度，地图、规则和计分方式完全相同；
+ * 3. 方向键控制小蛇上下左右移动；
+ * 4. 吃到红色食物后身体变长、分数增加；
+ * 5. 撞到墙壁或撞到自己身体，游戏结束；
+ * 6. 游戏结束后按空格返回菜单，按 1 / 2 / 3 直接开始对应难度。
  */
 public class SnakeGame extends JFrame {
 
@@ -31,7 +27,6 @@ public class SnakeGame extends JFrame {
 
         GamePanel panel = new GamePanel();
         add(panel);
-        panel.requestFocusInWindow(); // 确保打开窗口后按键立即生效
 
         // 窗口大小根据面板推荐尺寸自动调整
         pack();
@@ -46,7 +41,7 @@ public class SnakeGame extends JFrame {
 }
 
 /**
- * 游戏面板：游戏逻辑、画面绘制、键盘监听都写在这里。
+ * 游戏面板：菜单、游戏逻辑、画面绘制、键盘监听都写在这里。
  */
 class GamePanel extends JPanel implements ActionListener, KeyListener {
 
@@ -56,8 +51,6 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     private static final int COLUMNS = 30;
     // 纵向格子数量
     private static final int ROWS = 20;
-    // 定时器间隔（毫秒），数值越小蛇越快
-    private static final int TICK_INTERVAL = 150;
 
     // 面板实际像素尺寸
     private static final int PANEL_WIDTH = COLUMNS * CELL_SIZE;
@@ -69,6 +62,16 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     private static final int LEFT = 2;
     private static final int RIGHT = 3;
 
+    // 游戏状态常量
+    private static final int STATE_MENU = 0;
+    private static final int STATE_RUNNING = 1;
+    private static final int STATE_GAME_OVER = 2;
+
+    // 难度移动间隔（毫秒）：数值越小，蛇移动越快
+    private static final int SPEED_LEVEL_1 = 180; // 一级：最慢
+    private static final int SPEED_LEVEL_2 = 130; // 二级：普通
+    private static final int SPEED_LEVEL_3 = 80;  // 三级：最快
+
     // 蛇身：每个元素表示一个格子坐标
     private LinkedList<Point> snake;
     // 食物位置
@@ -77,14 +80,12 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     private int direction;
     // 下一次要使用的方向（防止同一帧内按键导致反向自杀）
     private int nextDirection;
-    // 本帧是否已经改过方向（一帧只接受一次转向）
-    private boolean directionChanged;
     // 当前分数
     private int score;
-    // 是否游戏结束
-    private boolean gameOver;
-    // 是否暂停
-    private boolean paused;
+    // 当前游戏状态
+    private int state;
+    // 当前难度：1、2、3
+    private int level;
     // 定时器：每隔一段时间让蛇移动一步
     private Timer timer;
     // 随机数：用来生成食物位置
@@ -97,23 +98,35 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         addKeyListener(this);
 
         random = new Random();
-        initGame();
+        state = STATE_MENU;
 
-        timer = new Timer(TICK_INTERVAL, this);
+        timer = new Timer(SPEED_LEVEL_2, this);
         timer.start();
     }
 
     /**
-     * 初始化游戏数据：蛇放在中间偏左，食物随机出现。
+     * 初始化并开始指定难度的游戏。
+     *
+     * @param level 难度等级：1、2、3
      */
-    private void initGame() {
+    private void startGame(int level) {
+        this.level = level;
         snake = new LinkedList<>();
         direction = RIGHT;
         nextDirection = RIGHT;
-        directionChanged = false;
         score = 0;
-        gameOver = false;
-        paused = false;
+        state = STATE_RUNNING;
+
+        // 难度区别只体现在定时器间隔，也就是蛇的移动速度上
+        int speed;
+        if (level == 1) {
+            speed = SPEED_LEVEL_1;
+        } else if (level == 3) {
+            speed = SPEED_LEVEL_3;
+        } else {
+            speed = SPEED_LEVEL_2;
+        }
+        timer.setDelay(speed);
 
         // 初始蛇身长度为 3，蛇头在中间位置
         int startX = 5;
@@ -150,7 +163,7 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
      */
     @Override
     public void actionPerformed(ActionEvent e) {
-        if (!gameOver && !paused) {
+        if (state == STATE_RUNNING) {
             moveSnake();
             checkCollision();
             repaint();
@@ -162,7 +175,6 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
      */
     private void moveSnake() {
         direction = nextDirection;
-        directionChanged = false; // 新的一帧允许重新转向
         Point head = snake.getFirst();
         Point newHead = new Point(head);
 
@@ -203,14 +215,14 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
 
         // 撞墙判断
         if (head.x < 0 || head.x >= COLUMNS || head.y < 0 || head.y >= ROWS) {
-            gameOver = true;
+            state = STATE_GAME_OVER;
             return;
         }
 
         // 撞到自己判断：蛇头和后面任意一节重合
         for (int i = 1; i < snake.size(); i++) {
             if (head.equals(snake.get(i))) {
-                gameOver = true;
+                state = STATE_GAME_OVER;
                 return;
             }
         }
@@ -222,6 +234,14 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+
+        if (state == STATE_MENU) {
+            drawMenu(g);
+            return;
+        }
 
         // 画浅灰色网格线
         g.setColor(new Color(40, 40, 40));
@@ -249,21 +269,14 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
                     CELL_SIZE - 2, CELL_SIZE - 2);
         }
 
-        // 画分数
+        // 画分数和当前难度
         g.setColor(Color.WHITE);
         g.setFont(new Font("微软雅黑", Font.BOLD, 16));
         g.drawString("分数：" + score, 10, 22);
-
-        // 暂停提示
-        if (paused && !gameOver) {
-            g.setFont(new Font("微软雅黑", Font.BOLD, 28));
-            String pauseTip = "已暂停（按空格继续）";
-            int pauseWidth = g.getFontMetrics().stringWidth(pauseTip);
-            g.drawString(pauseTip, (PANEL_WIDTH - pauseWidth) / 2, PANEL_HEIGHT / 2);
-        }
+        g.drawString("难度：" + level + " 级", 10, 44);
 
         // 游戏结束提示
-        if (gameOver) {
+        if (state == STATE_GAME_OVER) {
             g.setColor(Color.WHITE);
             g.setFont(new Font("微软雅黑", Font.BOLD, 28));
             String message = "游戏结束！得分：" + score;
@@ -271,38 +284,67 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
             g.drawString(message, (PANEL_WIDTH - messageWidth) / 2, PANEL_HEIGHT / 2 - 10);
 
             g.setFont(new Font("微软雅黑", Font.PLAIN, 16));
-            String restart = "按空格键重新开始";
+            String restart = "按空格返回菜单，按 1 / 2 / 3 重新开始";
             int restartWidth = g.getFontMetrics().stringWidth(restart);
             g.drawString(restart, (PANEL_WIDTH - restartWidth) / 2, PANEL_HEIGHT / 2 + 25);
         }
     }
 
     /**
-     * 键盘按下监听：控制方向、暂停和重新开始。
+     * 绘制开始菜单和难度选择界面。
+     */
+    private void drawMenu(Graphics g) {
+        g.setColor(Color.WHITE);
+        g.setFont(new Font("微软雅黑", Font.BOLD, 32));
+        drawCenteredString(g, "Java 贪吃蛇", PANEL_HEIGHT / 2 - 80);
+
+        g.setFont(new Font("微软雅黑", Font.PLAIN, 20));
+        g.drawString("按 1 开始：一级（速度较慢）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 - 20);
+        g.drawString("按 2 开始：二级（普通速度）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 + 15);
+        g.drawString("按 3 开始：三级（速度较快）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 + 50);
+    }
+
+    /**
+     * 让一行文字水平居中。
+     */
+    private void drawCenteredString(Graphics g, String text, int y) {
+        FontMetrics metrics = g.getFontMetrics();
+        int x = (PANEL_WIDTH - metrics.stringWidth(text)) / 2;
+        g.drawString(text, x, y);
+    }
+
+    /**
+     * 键盘按下监听：菜单选难度、游戏中控制方向、结束后重开。
      */
     @Override
     public void keyPressed(KeyEvent e) {
         int key = e.getKeyCode();
 
-        if (gameOver) {
-            // 游戏结束后按空格重新开始
-            if (key == KeyEvent.VK_SPACE) {
-                initGame();
-                repaint();
-                timer.restart();
+        // 菜单状态：按 1 / 2 / 3 选择难度
+        if (state == STATE_MENU) {
+            if (key == KeyEvent.VK_1) {
+                startGame(1);
+            } else if (key == KeyEvent.VK_2) {
+                startGame(2);
+            } else if (key == KeyEvent.VK_3) {
+                startGame(3);
             }
-            return;
-        }
-
-        // 游戏中按空格暂停 / 继续
-        if (key == KeyEvent.VK_SPACE) {
-            paused = !paused;
             repaint();
             return;
         }
 
-        // 一帧内只接受一次转向，避免连按两个方向导致 180 度掉头
-        if (directionChanged) {
+        // 游戏结束状态：空格返回菜单；1 / 2 / 3 直接开始对应难度
+        if (state == STATE_GAME_OVER) {
+            if (key == KeyEvent.VK_SPACE) {
+                state = STATE_MENU;
+            } else if (key == KeyEvent.VK_1) {
+                startGame(1);
+            } else if (key == KeyEvent.VK_2) {
+                startGame(2);
+            } else if (key == KeyEvent.VK_3) {
+                startGame(3);
+            }
+            repaint();
             return;
         }
 
@@ -311,25 +353,21 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
             case KeyEvent.VK_UP:
                 if (direction != DOWN) {
                     nextDirection = UP;
-                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_DOWN:
                 if (direction != UP) {
                     nextDirection = DOWN;
-                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_LEFT:
                 if (direction != RIGHT) {
                     nextDirection = LEFT;
-                    directionChanged = true;
                 }
                 break;
             case KeyEvent.VK_RIGHT:
                 if (direction != LEFT) {
                     nextDirection = RIGHT;
-                    directionChanged = true;
                 }
                 break;
         }
