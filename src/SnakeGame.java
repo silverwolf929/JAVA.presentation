@@ -4,19 +4,22 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.io.*;
 import java.util.LinkedList;
 import java.util.Random;
 
 /**
- * Java 贪吃蛇期末大作业（基础版 + 难度选择）
+ * Java 贪吃蛇期末大作业（基础版 + 难度选择 + 暂停 + 最高分记录）
  *
  * 功能说明：
  * 1. 启动后先显示开始菜单，按 1 / 2 / 3 选择难度；
  * 2. 三个难度只改变蛇的移动速度，地图、规则和计分方式完全相同；
  * 3. 方向键控制小蛇上下左右移动；
  * 4. 吃到红色食物后身体变长、分数增加；
- * 5. 撞到墙壁或撞到自己身体，游戏结束；
- * 6. 游戏结束后按空格返回菜单，按 1 / 2 / 3 直接开始对应难度。
+ * 5. 游戏中按 P 键暂停 / 继续；
+ * 6. 撞到墙壁或撞到自己身体，游戏结束；
+ * 7. 最高分保存到本地文件，关闭程序后再次打开仍然保留；
+ * 8. 游戏结束后按空格返回菜单，按 1 / 2 / 3 直接开始对应难度。
  */
 public class SnakeGame extends JFrame {
 
@@ -65,12 +68,16 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     // 游戏状态常量
     private static final int STATE_MENU = 0;
     private static final int STATE_RUNNING = 1;
-    private static final int STATE_GAME_OVER = 2;
+    private static final int STATE_PAUSED = 2;
+    private static final int STATE_GAME_OVER = 3;
 
     // 难度移动间隔（毫秒）：数值越小，蛇移动越快
     private static final int SPEED_LEVEL_1 = 180; // 一级：最慢
     private static final int SPEED_LEVEL_2 = 130; // 二级：普通
     private static final int SPEED_LEVEL_3 = 80;  // 三级：最快
+
+    // 最高分保存文件
+    private static final String SCORE_FILE = "highscore.txt";
 
     // 蛇身：每个元素表示一个格子坐标
     private LinkedList<Point> snake;
@@ -82,6 +89,8 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     private int nextDirection;
     // 当前分数
     private int score;
+    // 最高分记录
+    private int highScore;
     // 当前游戏状态
     private int state;
     // 当前难度：1、2、3
@@ -98,10 +107,42 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         addKeyListener(this);
 
         random = new Random();
+        highScore = loadHighScore();
         state = STATE_MENU;
 
         timer = new Timer(SPEED_LEVEL_2, this);
         timer.start();
+    }
+
+    /**
+     * 读取本地最高分。
+     */
+    private int loadHighScore() {
+        File file = new File(SCORE_FILE);
+        if (!file.exists()) {
+            return 0;
+        }
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line = reader.readLine();
+            if (line != null) {
+                return Integer.parseInt(line.trim());
+            }
+        } catch (IOException | NumberFormatException e) {
+            // 文件损坏或读取失败时，按 0 分处理
+            return 0;
+        }
+        return 0;
+    }
+
+    /**
+     * 把最高分保存到本地文件。
+     */
+    private void saveHighScore() {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(SCORE_FILE))) {
+            writer.write(String.valueOf(highScore));
+        } catch (IOException e) {
+            System.out.println("最高分保存失败：" + e.getMessage());
+        }
     }
 
     /**
@@ -199,6 +240,11 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         // 判断是否吃到食物
         if (newHead.equals(food)) {
             score += 10;
+            // 刷新最高分并保存到文件
+            if (score > highScore) {
+                highScore = score;
+                saveHighScore();
+            }
             spawnFood();
             // 吃到食物时不删除尾巴，身体变长
         } else {
@@ -269,24 +315,34 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
                     CELL_SIZE - 2, CELL_SIZE - 2);
         }
 
-        // 画分数和当前难度
+        // 画分数、难度和最高分
         g.setColor(Color.WHITE);
         g.setFont(new Font("微软雅黑", Font.BOLD, 16));
         g.drawString("分数：" + score, 10, 22);
         g.drawString("难度：" + level + " 级", 10, 44);
+        g.drawString("最高分：" + highScore, 10, 66);
+
+        // 暂停提示
+        if (state == STATE_PAUSED) {
+            g.setColor(Color.YELLOW);
+            g.setFont(new Font("微软雅黑", Font.BOLD, 28));
+            drawCenteredString(g, "游戏已暂停", PANEL_HEIGHT / 2 - 10);
+
+            g.setFont(new Font("微软雅黑", Font.PLAIN, 16));
+            g.setColor(Color.WHITE);
+            drawCenteredString(g, "按 P 键继续游戏", PANEL_HEIGHT / 2 + 25);
+        }
 
         // 游戏结束提示
         if (state == STATE_GAME_OVER) {
             g.setColor(Color.WHITE);
             g.setFont(new Font("微软雅黑", Font.BOLD, 28));
             String message = "游戏结束！得分：" + score;
-            int messageWidth = g.getFontMetrics().stringWidth(message);
-            g.drawString(message, (PANEL_WIDTH - messageWidth) / 2, PANEL_HEIGHT / 2 - 10);
+            drawCenteredString(g, message, PANEL_HEIGHT / 2 - 10);
 
             g.setFont(new Font("微软雅黑", Font.PLAIN, 16));
             String restart = "按空格返回菜单，按 1 / 2 / 3 重新开始";
-            int restartWidth = g.getFontMetrics().stringWidth(restart);
-            g.drawString(restart, (PANEL_WIDTH - restartWidth) / 2, PANEL_HEIGHT / 2 + 25);
+            drawCenteredString(g, restart, PANEL_HEIGHT / 2 + 25);
         }
     }
 
@@ -302,6 +358,9 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
         g.drawString("按 1 开始：一级（速度较慢）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 - 20);
         g.drawString("按 2 开始：二级（普通速度）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 + 15);
         g.drawString("按 3 开始：三级（速度较快）", PANEL_WIDTH / 2 - 145, PANEL_HEIGHT / 2 + 50);
+
+        g.setFont(new Font("微软雅黑", Font.PLAIN, 16));
+        drawCenteredString(g, "最高分：" + highScore, PANEL_HEIGHT / 2 + 95);
     }
 
     /**
@@ -314,7 +373,7 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
     }
 
     /**
-     * 键盘按下监听：菜单选难度、游戏中控制方向、结束后重开。
+     * 键盘按下监听：菜单选难度、游戏中暂停和控制方向、结束后重开。
      */
     @Override
     public void keyPressed(KeyEvent e) {
@@ -345,6 +404,22 @@ class GamePanel extends JPanel implements ActionListener, KeyListener {
                 startGame(3);
             }
             repaint();
+            return;
+        }
+
+        // 暂停 / 继续：P 键在游戏中和暂停状态之间切换
+        if (key == KeyEvent.VK_P) {
+            if (state == STATE_RUNNING) {
+                state = STATE_PAUSED;
+            } else if (state == STATE_PAUSED) {
+                state = STATE_RUNNING;
+            }
+            repaint();
+            return;
+        }
+
+        // 暂停时不允许控制方向
+        if (state != STATE_RUNNING) {
             return;
         }
 
